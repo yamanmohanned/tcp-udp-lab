@@ -8,19 +8,23 @@ College of Computer Science and Information Technology, University of Anbar.
 
 ## Interactive web app (Streamlit)
 
-`app.py` turns the lab into an interactive app with no setup for the viewer:
+`app.py` is a single-page interactive experiment titled **"What does reliability cost?"**.
+Pick a network (or set loss, delay, message size and bottleneck bandwidth yourself) and the page shows:
 
-| Tab | What you get |
-|---|---|
-| **Live simulation** | Animated packet flow for TCP and UDP side by side: 3-way handshake, data, ACKs, lost packets, retransmissions, loss-recovery stalls, the TCP congestion window, and an optional bottleneck router. Play, pause, change speed, or scrub the timeline. Plus KPI cards and interactive Plotly charts. |
-| **Compare scenarios** | Sweep loss, message size, delay, bandwidth or UDP rate and see throughput, RTT, jitter and loss. A heat-map shows where TCP hurts most. |
-| **Real lab results** | The measurements from the real socket lab (or your own uploaded CSV), plus a model-vs-measured check. |
-| **How it works** | Explanations of the model, metrics and message format. |
+1. **The experiment** — an animated stage where TCP and UDP carry the same traffic over the same
+   network on one shared clock: the TCP handshake, data packets, acknowledgments, lost packets,
+   retransmissions, loss-recovery stalls, the congestion window, and an optional bottleneck router.
+   Every packet is one cell in a "packet fate" strip. Play, pause, change speed or scrub the timeline.
+2. **The result** — a plain-language verdict and a side-by-side ledger of throughput, time to finish,
+   round-trip time, jitter, data delivered and retransmissions.
+3. **How the gap grows** — one interactive figure: choose a measure (throughput, round trip,
+   delivered) and what to vary (loss, size, delay). The ringed points mark your current setting, and
+   you can overlay the measurements from the real socket lab.
 
-The app runs a deterministic **in-process model** of the lab (`simulator.py`), so it needs no
-sockets and works on any host. The model uses the same random seed as `client.py`, so it loses
-exactly the same packets as the real benchmark: retransmission counts matched in 32 of 32
-conditions, and the median throughput difference is about 2%.
+The app runs a deterministic **in-process model** of the lab (`simulator.py`), so it needs no sockets
+and works on any host. The model uses the same random seed as `client.py`, so it loses exactly the same
+packets as the real benchmark: loss and retransmission counts match in 32 of 32 measured conditions,
+and the median throughput difference is about 2%.
 
 Run it locally:
 
@@ -44,7 +48,7 @@ streamlit run app.py
 |---|---|
 | `app.py` | **Streamlit web app** (entry point for deployment) |
 | `simulator.py` | In-process model of the lab: same loss pattern, AIMD congestion control, optional bottleneck link |
-| `viz.py` | Plotly charts and the animated packet-flow canvas |
+| `viz.py` | The animated stage (canvas) and the Plotly trend figure |
 | `protocol.py` | Shared message/ack format (header + padding, timestamp echo) |
 | `server.py` | Listens on TCP and UDP at the same time, counts packets/bytes/sequence numbers, echoes acks |
 | `client.py` | Runs the benchmark grid, prints summary tables, saves CSV + JSON |

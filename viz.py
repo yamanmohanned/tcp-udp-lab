@@ -1,392 +1,330 @@
-"""Interactive visuals: Plotly figures and the animated packet-flow canvas."""
+"""Visuals: the animated experiment stage and the trend figure."""
 
 from __future__ import annotations
 
 import json
 
 import plotly.graph_objects as go
-from plotly.subplots import make_subplots
 
-# Categorical slots 1 and 2 of the validated palette; TCP is always blue and UDP
-# always orange, in every chart, so colour follows the protocol, never its rank.
-COLORS = {"TCP": "#2a78d6", "UDP": "#eb6834"}
-DASH = {"TCP": "solid", "UDP": "dash"}                 # secondary (non-colour) encoding
+# TCP is always blue and UDP always orange (categorical slots 1 and 2 of a validated
+# palette), in every figure. Colour follows the protocol, never its rank. Line dash and
+# marker shape repeat the encoding so identity never relies on colour alone.
+COLORS = {"TCP": "#3987e5", "UDP": "#eb6834"}
+DASH = {"TCP": "solid", "UDP": "dash"}
 SYMBOL = {"TCP": "circle", "UDP": "square"}
-CRITICAL = "#d03b3b"
-MUTED = "#898781"
-
-_BASE = dict(
-    margin=dict(l=10, r=10, t=44, b=10),
-    hovermode="x unified",
-    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1),
-    font=dict(size=13),
-)
-
-
-def _style(fig, title, xtitle, ytitle, height=340):
-    fig.update_layout(title=dict(text=title, font=dict(size=15)), height=height, **_BASE)
-    fig.update_xaxes(title_text=xtitle, showgrid=False, zeroline=False)
-    fig.update_yaxes(title_text=ytitle, gridcolor="rgba(137,135,129,0.22)", zeroline=False,
-                     rangemode="tozero")
-    return fig
-
-
-def _line(df, proto, x, y, **kw):
-    d = df[df["protocol"] == proto]
-    return go.Scatter(
-        x=d[x], y=d[y], name=proto, mode="lines+markers",
-        line=dict(color=COLORS[proto], width=2.5, dash=DASH[proto]),
-        marker=dict(color=COLORS[proto], size=8, symbol=SYMBOL[proto],
-                    line=dict(width=2, color="rgba(255,255,255,0.9)")),
-        **kw)
+MUTED = "#8a8a94"
+FONT = "Inter, system-ui, -apple-system, 'Segoe UI', sans-serif"
 
 
 # --------------------------------------------------------------------------- #
-# Comparison charts over a sweep / measured grid
+# Trend figure
 # --------------------------------------------------------------------------- #
-def compare_chart(df, x, y, title, xtitle, ytitle, log_y=False, height=340):
+def trend_chart(df, x, y, *, xtitle, ytitle, unit, current, xsuffix="", decimals=1,
+                log=False, real=None, height=400):
+    """TCP and UDP against one swept variable, with a marker at the user's setting."""
     fig = go.Figure()
     for proto in ("TCP", "UDP"):
-        fig.add_trace(_line(df, proto, x, y, hovertemplate=f"{proto}: %{{y:,.2f}}<extra></extra>"))
-    _style(fig, title, xtitle, ytitle, height)
-    if log_y:
-        fig.update_yaxes(type="log", rangemode="normal")
+        col = COLORS[proto]
+        d = df[df["protocol"] == proto].sort_values(x)
+        fig.add_trace(go.Scatter(
+            x=d[x], y=d[y], name=proto, mode="lines+markers",
+            line=dict(color=col, width=3, dash=DASH[proto]),
+            marker=dict(color=col, size=7, symbol=SYMBOL[proto]),
+            hovertemplate=f"<b>{proto}</b>  %{{y:,.{decimals}f}} {unit}<extra></extra>"))
+        here = d[d[x] == current]
+        fig.add_trace(go.Scatter(                       # "you are here" ring
+            x=here[x], y=here[y], mode="markers", showlegend=False, hoverinfo="skip",
+            marker=dict(color=col, size=15, symbol=SYMBOL[proto],
+                        line=dict(color="rgba(255,255,255,0.95)", width=3))))
+        last = d.iloc[-1]                               # direct label at the line end
+        fig.add_trace(go.Scatter(
+            x=[last[x]], y=[last[y]], mode="text", text=[f"  {proto}"], textposition="middle right",
+            textfont=dict(color=col, size=13, family=FONT), showlegend=False, hoverinfo="skip",
+            cliponaxis=False))
+        if real is not None and len(real):
+            r = real[real["protocol"] == proto]
+            fig.add_trace(go.Scatter(
+                x=r[x], y=r[y], name=f"{proto} measured on real sockets", mode="markers",
+                marker=dict(symbol="diamond-open", size=12, color=col, line=dict(width=2.5, color=col)),
+                hovertemplate=f"<b>{proto} measured</b>  %{{y:,.{decimals}f}} {unit}<extra></extra>"))
+    fig.add_vline(x=current, line=dict(color=MUTED, width=1, dash="dot"))
+    fig.add_annotation(x=current, y=1, yref="paper", yanchor="bottom", showarrow=False,
+                       text="your setting", font=dict(size=11, color=MUTED, family=FONT))
+    fig.update_layout(
+        height=height, margin=dict(l=4, r=64, t=28, b=8), hovermode="x unified",
+        font=dict(family=FONT, size=13), paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        legend=dict(orientation="h", yanchor="top", y=-0.2, x=0, font=dict(size=12)),
+        hoverlabel=dict(font=dict(family=FONT, size=13)))
+    fig.update_xaxes(title=dict(text=xtitle, font=dict(size=12, color=MUTED)), showgrid=False,
+                     zeroline=False, ticksuffix=xsuffix, tickvals=sorted(df[x].unique()),
+                     showline=True, linecolor="rgba(138,138,148,0.35)")
+    fig.update_yaxes(title=dict(text=ytitle, font=dict(size=12, color=MUTED)),
+                     gridcolor="rgba(138,138,148,0.18)", zeroline=False)
+    if log:
+        fig.update_yaxes(type="log")
+    else:
+        fig.update_yaxes(rangemode="tozero")
     return fig
 
 
-def ratio_heatmap(grid, losses, payloads):
-    """TCP throughput as a % of UDP throughput over loss x payload."""
-    z = [[grid[(pl, lo)] for lo in losses] for pl in payloads]
-    fig = go.Figure(go.Heatmap(
-        z=z, x=[f"{lo:g}%" for lo in losses], y=[f"{pl} B" for pl in payloads],
-        colorscale=[[0, "#cde2fb"], [0.5, "#5598e7"], [1, "#0d366b"]], zmin=0, zmax=100,
-        text=[[f"{v:.0f}%" for v in row] for row in z], texttemplate="%{text}",
-        hovertemplate="loss %{x}, payload %{y}<br>TCP gets %{z:.1f}% of UDP's throughput<extra></extra>",
-        colorbar=dict(title="TCP / UDP", ticksuffix="%")))
-    fig.update_layout(title=dict(text="How much of UDP's speed does TCP keep?", font=dict(size=15)),
-                      height=340, margin=dict(l=10, r=10, t=44, b=10),
-                      xaxis_title="Simulated packet loss", yaxis_title="Payload")
-    return fig
-
-
 # --------------------------------------------------------------------------- #
-# Single-run charts
+# The stage: packets crossing the network, both protocols on one clock
 # --------------------------------------------------------------------------- #
-def rtt_timeline(tcp, udp):
-    fig = go.Figure()
-    for run in (tcp, udp):
-        pk = [p for p in run.packets if p["rtt"] is not None]
-        fig.add_trace(go.Scattergl(
-            x=[p["seq"] for p in pk], y=[p["rtt"] * 1000 for p in pk], name=run.proto,
-            mode="lines+markers" if len(pk) < 400 else "lines",
-            line=dict(color=COLORS[run.proto], width=1.6, dash=DASH[run.proto]),
-            marker=dict(size=5, color=COLORS[run.proto], symbol=SYMBOL[run.proto]),
-            hovertemplate=run.proto + " packet %{x}: %{y:.1f} ms<extra></extra>"))
-    return _style(fig, "Round-trip time of every packet", "Packet number", "RTT (ms)")
-
-
-def cwnd_chart(tcp):
-    tr = tcp.cwnd_trace
-    t = [x[0] * 1000 for x in tr]
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=t, y=[x[2] for x in tr], name="ssthresh", mode="lines",
-                             line=dict(color=MUTED, width=1.5, dash="dot"),
-                             hovertemplate="ssthresh %{y:.1f}<extra></extra>"))
-    fig.add_trace(go.Scatter(x=t, y=[x[1] for x in tr], name="cwnd", mode="lines",
-                             line=dict(color=COLORS["TCP"], width=2.2, shape="hv"),
-                             fill="tozeroy", fillcolor="rgba(42,120,214,0.12)",
-                             hovertemplate="cwnd %{y:.1f} packets<extra></extra>"))
-    for a, b in tcp.stalls[:200]:
-        fig.add_vrect(x0=a * 1000, x1=b * 1000, fillcolor=CRITICAL, opacity=0.10, line_width=0)
-    fig.update_layout(showlegend=True)
-    return _style(fig, "TCP congestion window (red bands = loss-recovery stalls)",
-                  "Time (ms)", "Window (packets)")
-
-
-def goodput_chart(tcp, udp, bins=60):
-    fig = go.Figure()
-    end = max(max((p["ack"] or 0) for p in r.packets) for r in (tcp, udp))
-    width = end / bins
-    for run in (tcp, udp):
-        counts = [0] * bins
-        for p in run.packets:
-            if p["ack"] is not None:
-                counts[min(int(p["ack"] / width), bins - 1)] += 1
-        mbps = [c * run.cfg.payload * 8 / width / 1e6 for c in counts]
-        fig.add_trace(go.Scatter(
-            x=[(i + 0.5) * width * 1000 for i in range(bins)], y=mbps, name=run.proto,
-            mode="lines", line=dict(color=COLORS[run.proto], width=2.2, dash=DASH[run.proto],
-                                    shape="spline", smoothing=0.4),
-            hovertemplate=run.proto + ": %{y:.1f} Mbps<extra></extra>"))
-    return _style(fig, "Delivered throughput over time", "Time (ms)", "Mbps")
-
-
-def measured_vs_model(real_df, sim_df, x, y, title, xtitle, ytitle):
-    fig = go.Figure()
-    for proto in ("TCP", "UDP"):
-        r = real_df[real_df["protocol"] == proto]
-        s = sim_df[sim_df["protocol"] == proto]
-        fig.add_trace(go.Scatter(
-            x=r[x], y=r[y], name=f"{proto} measured", mode="markers",
-            marker=dict(color=COLORS[proto], size=11, symbol=SYMBOL[proto],
-                        line=dict(width=2, color="rgba(255,255,255,0.9)")),
-            hovertemplate=f"{proto} measured: %{{y:,.2f}}<extra></extra>"))
-        fig.add_trace(go.Scatter(
-            x=s[x], y=s[y], name=f"{proto} model", mode="lines",
-            line=dict(color=COLORS[proto], width=2, dash="dot"),
-            hovertemplate=f"{proto} model: %{{y:,.2f}}<extra></extra>"))
-    return _style(fig, title, xtitle, ytitle)
-
-
-# --------------------------------------------------------------------------- #
-# Animated packet-flow canvas (self-contained HTML, rendered in an iframe)
-# --------------------------------------------------------------------------- #
-def animation_html(payload: dict, dark: bool = False, height: int = 560) -> str:
-    theme = {
-        "bg": "#1a1a19" if dark else "#fcfcfb",
-        "ink": "#f0efec" if dark else "#0b0b0b",
-        "ink2": "#c3c2b7" if dark else "#52514e",
-        "muted": "#898781",
-        "line": "#383835" if dark else "#e1e0d9",
-        "box": "#262624" if dark else "#f1f0ec",
-        "tcp": "#3987e5" if dark else COLORS["TCP"],
-        "udp": "#e8744a" if dark else COLORS["UDP"],
-        "bad": "#ec5a5a" if dark else CRITICAL,
-    }
-    return (_ANIM_HTML.replace("__DATA__", json.dumps(payload, separators=(",", ":")))
-            .replace("__THEME__", json.dumps(theme))
+def animation_html(payload: dict, height: int = 590) -> str:
+    return (_STAGE.replace("__DATA__", json.dumps(payload, separators=(",", ":")))
             .replace("__HEIGHT__", str(height)))
 
 
-_ANIM_HTML = r"""
+_STAGE = r"""
 <!doctype html><html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-  :root{color-scheme:light dark}
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500&display=swap');
+  :root{--bg:#0a0f1c;--panel:#0f172a;--line:#1c2742;--ink:#e8eefc;--muted:#8693b0;--tcp:#5aa2ff;--udp:#ff9158}
   *{box-sizing:border-box}
-  html,body{margin:0;background:transparent;font-family:"Source Sans Pro",system-ui,-apple-system,Segoe UI,sans-serif}
-  #wrap{border:1px solid var(--line);border-radius:12px;background:var(--bg);overflow:hidden}
+  html,body{margin:0;background:transparent;font-family:Inter,system-ui,-apple-system,Segoe UI,sans-serif}
+  #stage{background:var(--bg);border-radius:18px;overflow:hidden;box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
   canvas{display:block;width:100%}
-  #bar{display:flex;gap:10px;align-items:center;padding:10px 14px;border-top:1px solid var(--line);
-       color:var(--ink2);font-size:13px;flex-wrap:wrap}
-  button,select{font:inherit;color:var(--ink);background:var(--box);border:1px solid var(--line);
-       border-radius:8px;padding:6px 12px;cursor:pointer}
-  button:hover,select:hover{border-color:var(--muted)}
-  button.primary{background:var(--tcp);border-color:var(--tcp);color:#fff;min-width:84px}
-  input[type=range]{flex:1;min-width:140px;accent-color:var(--tcp)}
-  #clock{font-variant-numeric:tabular-nums;min-width:112px;text-align:right;color:var(--ink)}
-  #legend{display:flex;gap:16px;flex-wrap:wrap;padding:0 14px 12px;color:var(--ink2);font-size:12.5px}
-  #legend span{display:inline-flex;align-items:center;gap:6px}
+  #bar{display:flex;gap:14px;align-items:center;padding:12px 18px 10px;color:var(--muted);font-size:12.5px}
+  .ico{width:38px;height:38px;border-radius:50%;border:1px solid var(--line);background:#121b30;color:var(--ink);
+       display:grid;place-items:center;cursor:pointer;padding:0;flex:none;transition:background .15s,border-color .15s}
+  .ico:hover{background:#18243f;border-color:#2b3b61}
+  .ico.main{background:var(--tcp);border-color:var(--tcp);color:#06101f}
+  .ico.main:hover{filter:brightness(1.08)}
+  .seg{display:flex;background:#121b30;border:1px solid var(--line);border-radius:999px;padding:2px;flex:none}
+  .seg button{font:inherit;font-weight:600;color:var(--muted);background:none;border:0;border-radius:999px;padding:5px 11px;cursor:pointer}
+  .seg button.on{background:#223054;color:var(--ink)}
+  input[type=range]{-webkit-appearance:none;appearance:none;flex:1;min-width:110px;height:22px;background:transparent;cursor:pointer;margin:0}
+  input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:4px;background:linear-gradient(to right,var(--tcp) var(--p,0%),#1c2742 var(--p,0%))}
+  input[type=range]::-moz-range-track{height:4px;border-radius:4px;background:#1c2742}
+  input[type=range]::-moz-range-progress{height:4px;border-radius:4px;background:var(--tcp)}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;margin-top:-5px;box-shadow:0 0 0 4px rgba(90,162,255,.25)}
+  input[type=range]::-moz-range-thumb{width:14px;height:14px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 4px rgba(90,162,255,.25)}
+  #clock{font-family:'JetBrains Mono',ui-monospace,monospace;font-weight:500;color:var(--ink);min-width:92px;text-align:right;flex:none}
+  #key{display:flex;gap:18px;flex-wrap:wrap;padding:0 18px 16px;color:var(--muted);font-size:12px}
+  #key span{display:inline-flex;align-items:center;gap:7px}
+  @media(max-width:560px){#bar{flex-wrap:wrap;row-gap:8px}#bar input{order:9;flex:1 1 calc(100% - 112px)}#clock{order:10;min-width:90px}}
 </style></head>
 <body>
-<div id="wrap">
+<div id="stage">
   <canvas id="cv"></canvas>
   <div id="bar">
-    <button id="play" class="primary" aria-label="Play or pause">Pause</button>
-    <button id="restart" aria-label="Restart">Restart</button>
-    <label>Speed <select id="speed">
-      <option value="0.25">0.25×</option><option value="0.5">0.5×</option>
-      <option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option>
-    </select></label>
+    <button class="ico main" id="play" aria-label="Play or pause"></button>
+    <button class="ico" id="restart" aria-label="Restart"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg></button>
+    <div class="seg" id="speed" role="group" aria-label="Playback speed">
+      <button data-v="0.5">0.5×</button><button data-v="1" class="on">1×</button><button data-v="2">2×</button>
+    </div>
     <input id="scrub" type="range" min="0" max="1000" value="0" aria-label="Timeline">
-    <span id="clock">t = 0.0 ms</span>
+    <span id="clock">0.0 ms</span>
   </div>
-  <div id="legend"></div>
+  <div id="key"></div>
 </div>
 <script>
-const D = __DATA__, C = __THEME__;
-const root = document.documentElement;
-for (const k in C) root.style.setProperty('--' + k, C[k]);
-
+const D = __DATA__;
+const C = {bg:'#0a0f1c', panel:'#0f172a', line:'#1c2742', ink:'#e8eefc', muted:'#8693b0', faint:'#2a3858',
+           tcp:'#5aa2ff', udp:'#ff9158', bad:'#ff5d73', node:'#141f38'};
+const SANS = 'Inter, system-ui, sans-serif', MONO = '"JetBrains Mono", ui-monospace, monospace';
 const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
-const H = __HEIGHT__ - 118;               // canvas height (controls take the rest)
-const PLAY_SECONDS = 14;                  // wall-clock length at 1x
-let W = 800, dpr = 1;
+const H = 490, PLAY_SECONDS = 14, END = D.end, d = D.d;
+const TCP_H = 252, UDP_H = 200, GAP = 10, TOP = 8;
+let W = 900, T = 0, speed = 1, last = null;
+let playing = !(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+
 function resize(){
-  dpr = window.devicePixelRatio || 1;
-  W = Math.max(320, document.getElementById('wrap').clientWidth);
+  const dpr = window.devicePixelRatio || 1;
+  W = Math.max(320, document.getElementById('stage').clientWidth);
   cv.width = W * dpr; cv.height = H * dpr; cv.style.height = H + 'px';
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   draw();
 }
 window.addEventListener('resize', resize);
+const narrow = () => W < 620;
 
-const END = D.end, d = D.d;
-let T = 0, playing = true, speed = 1, last = null;
-const font = (s, w) => `${w || 400} ${s}px "Source Sans Pro",system-ui,sans-serif`;
-
-// ---- geometry -----------------------------------------------------------
-function layout(){
-  const m = W < 560 ? 70 : 96;
-  return {xc: m, xs: W - m, bw: W < 560 ? 54 : 70};
+// ---- drawing helpers ---------------------------------------------------------
+const f = (s, w, fam) => `${w || 400} ${s}px ${fam || SANS}`;
+function rr(x, y, w, h, r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function txt(s, x, y, size, col, align, w, fam){ctx.font = f(size, w, fam); ctx.fillStyle = col; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);}
+function tw(s, size, w, fam){ctx.font = f(size, w, fam); return ctx.measureText(s).width;}
+function glow(col, blur){ctx.shadowColor = col; ctx.shadowBlur = blur;}
+function noGlow(){ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';}
+function pkt(x, y, col, retx){            // data packet: a small glowing capsule
+  glow(col, 9); ctx.fillStyle = col; rr(x - 5, y - 3.2, 10, 6.4, 3); ctx.fill(); noGlow();
+  if (retx){ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.4; rr(x - 5, y - 3.2, 10, 6.4, 3); ctx.stroke();}
+}
+function ack(x, y, col){ctx.globalAlpha = .9; ctx.strokeStyle = col; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.stroke(); ctx.globalAlpha = 1;}
+function burst(x, y, a){                   // a lost packet: expanding ring + cross
+  const r = 4 + 14 * (1 - a);
+  ctx.globalAlpha = a * .8; ctx.strokeStyle = C.bad; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
+  ctx.globalAlpha = Math.min(1, a * 1.6); ctx.lineWidth = 2.4; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(x-4.5, y-4.5); ctx.lineTo(x+4.5, y+4.5); ctx.moveTo(x+4.5, y-4.5); ctx.lineTo(x-4.5, y+4.5); ctx.stroke();
+  ctx.globalAlpha = 1;
+}
+function pill(s, x, y, col, align){
+  const w = tw(s, 11.5, 600) + 18, x0 = align === 'right' ? x - w : (align === 'center' ? x - w / 2 : x);
+  ctx.globalAlpha = .16; ctx.fillStyle = col; rr(x0, y - 11, w, 22, 11); ctx.fill(); ctx.globalAlpha = 1;
+  ctx.strokeStyle = col; ctx.globalAlpha = .7; ctx.lineWidth = 1; rr(x0 + .5, y - 10.5, w - 1, 21, 10.5); ctx.stroke(); ctx.globalAlpha = 1;
+  txt(s, x0 + 9, y + .5, 11.5, col, 'left', 600);
 }
 const dropFrac = (seq, queue) => queue ? 0.5 : 0.3 + 0.4 * ((seq * 2654435761 % 1000) / 1000);
 
-// ---- primitives ---------------------------------------------------------
-function rr(x, y, w, h, r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
-function dot(x, y, r, col){ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();}
-function ring(x, y, r, col){ctx.strokeStyle = col; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();}
-function diamond(x, y, r, col){ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y-r); ctx.lineTo(x+r, y); ctx.lineTo(x, y+r); ctx.lineTo(x-r, y); ctx.closePath(); ctx.fill();}
-function cross(x, y, r, a){ctx.globalAlpha = a; ctx.strokeStyle = C.bad; ctx.lineWidth = 2.4; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(x-r, y-r); ctx.lineTo(x+r, y+r); ctx.moveTo(x+r, y-r); ctx.lineTo(x-r, y+r); ctx.stroke(); ctx.globalAlpha = 1;}
-function text(s, x, y, size, col, align, w){ctx.font = font(size, w); ctx.fillStyle = col; ctx.textAlign = align || 'left'; ctx.textBaseline = 'middle'; ctx.fillText(s, x, y);}
-function chip(s, x, y, col){
-  ctx.font = font(12, 600); const w = ctx.measureText(s).width + 16;
-  ctx.fillStyle = col; ctx.globalAlpha = .14; rr(x, y - 11, w, 22, 11); ctx.fill(); ctx.globalAlpha = 1;
-  ctx.strokeStyle = col; ctx.lineWidth = 1; rr(x, y - 11, w, 22, 11); ctx.stroke();
-  text(s, x + 8, y + .5, 12, col, 'left', 600);
-}
+// ---- one protocol's lane ----------------------------------------------------------
+function lane(P, isTcp, y0, h){
+  const col = isTcp ? C.tcp : C.udp, px = 8, pw = W - 16;
+  const m = narrow() ? 64 : 84, nw = narrow() ? 62 : 76, nh = 56;
+  const xc = px + m, xs = px + pw - m, x1 = xc + nw/2 + 8, x2 = xs - nw/2 - 8, len = x2 - x1;
+  const mid = y0 + 90, yf = mid - 11, yb = mid + 11, off = isTcp ? D.off : 0;
 
-// ---- one protocol panel -------------------------------------------------
-function panel(P, name, col, y0, h, isTcp){
-  const L = layout(), xc = L.xc, xs = L.xs, x1 = xc + L.bw/2 + 6, x2 = xs - L.bw/2 - 6, len = x2 - x1;
-  const midY = y0 + (isTcp ? 92 : 78), yf = midY - 11, yb = midY + 11;
-  const off = isTcp ? D.off : 0;
+  ctx.fillStyle = C.panel; rr(px, y0, pw, h, 16); ctx.fill();
+  ctx.strokeStyle = C.line; ctx.lineWidth = 1; rr(px + .5, y0 + .5, pw - 1, h - 1, 16); ctx.stroke();
 
-  // title + state chip
-  text(name, 16, y0 + 18, 15, C.ink, 'left', 700);
-  text(isTcp ? 'reliable · ordered · congestion-controlled' : 'fire-and-forget · no recovery · paced',
-       16 + ctx.measureText(name).width + 14, y0 + 19, 12.5, C.muted);
-  const done = T >= P.end, fin = '✓ finished in ' + (P.end * 1000).toFixed(0) + ' ms';
-  if (done) chip(fin, W - (W < 560 ? 168 : 176), y0 + 18, col);
-  else if (isTcp) T < off ? chip('3-way handshake…', W - 150, y0 + 18, col) : chip('ESTABLISHED', W - 118, y0 + 18, col);
-  else chip('no handshake — sending', W - 164, y0 + 18, col);
+  // title, tagline, status
+  txt(isTcp ? 'TCP' : 'UDP', px + 20, y0 + 28, 17, C.ink, 'left', 700);
+  const w1 = tw(isTcp ? 'TCP' : 'UDP', 17, 700);
+  if (!narrow()) txt(isTcp ? 'reliable  ·  ordered  ·  congestion-controlled' : 'connectionless  ·  no recovery  ·  fixed pace',
+                     px + 20 + w1 + 14, y0 + 29, 12.5, C.muted);
+  const done = T >= P.end;
+  const st = done ? '✓ finished in ' + (P.end * 1000).toFixed(0) + ' ms'
+           : isTcp ? (T < off ? 'handshake…' : 'established') : 'sending';
+  pill(st, px + pw - 20, y0 + 28, col, 'right');
 
-  // lanes + endpoints
-  ctx.strokeStyle = C.line; ctx.lineWidth = 1.4; ctx.setLineDash([2, 5]);
+  // lanes and endpoints
+  ctx.setLineDash([2, 6]); ctx.strokeStyle = C.faint; ctx.lineWidth = 1.4;
   for (const y of [yf, yb]){ctx.beginPath(); ctx.moveTo(x1, y); ctx.lineTo(x2, y); ctx.stroke();}
   ctx.setLineDash([]);
-  if (D.bandwidth > 0){            // bottleneck marker mid-path
-    const bx = x1 + len/2; ctx.fillStyle = C.box; ctx.strokeStyle = C.muted; ctx.lineWidth = 1;
-    rr(bx - 7, midY - 26, 14, 52, 5); ctx.fill(); ctx.stroke();
-    text(D.bandwidth + ' Mbps', bx, midY - 36, 11, C.muted, 'center');
+  if (D.bandwidth > 0){
+    const bx = x1 + len / 2;
+    ctx.fillStyle = '#1a2646'; ctx.strokeStyle = '#34476f'; rr(bx - 7, mid - 27, 14, 54, 6); ctx.fill(); ctx.stroke();
+    txt(D.bandwidth + ' Mbps · queue ' + D.buffer, bx, mid - 38, 10.5, C.muted, 'center', 500);
   }
-  for (const [x, lab] of [[xc, 'Client'], [xs, 'Server']]){
-    ctx.fillStyle = C.box; ctx.strokeStyle = C.line; ctx.lineWidth = 1.4;
-    rr(x - L.bw/2, midY - 26, L.bw, 52, 10); ctx.fill(); ctx.stroke();
-    text(lab, x, midY, 12.5, C.ink2, 'center', 600);
+  for (const [x, lab] of [[xc, 'SENDER'], [xs, 'RECEIVER']]){
+    ctx.fillStyle = C.node; ctx.strokeStyle = '#26365b'; ctx.lineWidth = 1.2; rr(x - nw/2, mid - nh/2, nw, nh, 12); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = col; ctx.globalAlpha = .9; rr(x - 10, mid - 14, 20, 4, 2); ctx.fill(); rr(x - 10, mid - 6, 14, 4, 2); ctx.fill(); ctx.globalAlpha = 1;
+    ctx.font = f(9.5, 600); ctx.letterSpacing = '1.2px'; txt(lab, x, mid + 15, 9.5, C.muted, 'center', 600); ctx.letterSpacing = '0px';
   }
 
-  // handshake packets (TCP only)
+  // TCP handshake
   if (isTcp){
-    const hs = [[0, d, 'f', 'SYN'], [d, 2*d, 'b', 'SYN-ACK'], [2*d, 3*d, 'f', 'ACK']];
-    for (const [a, b, dir, lab] of hs){
+    for (const [a, b, dir, lab] of [[0, d, 'f', 'SYN'], [d, 2*d, 'b', 'SYN-ACK'], [2*d, 3*d, 'f', 'ACK']]){
       if (T < a || T > b) continue;
-      const f = (T - a) / (b - a), x = dir === 'f' ? x1 + f*len : x2 - f*len, y = dir === 'f' ? yf : yb;
-      ctx.fillStyle = C.tcp; rr(x - 5, y - 5, 10, 10, 3); ctx.fill();
-      text(lab, x, y + (dir === 'f' ? -15 : 17), 11.5, C.ink2, 'center', 600);
+      const k = (T - a) / (b - a), x = dir === 'f' ? x1 + k * len : x2 - k * len, y = dir === 'f' ? yf : yb;
+      glow(C.tcp, 8); ctx.fillStyle = C.tcp; rr(x - 5.5, y - 5.5, 11, 11, 3.5); ctx.fill(); noGlow();
+      txt(lab, x, y + (dir === 'f' ? -16 : 18), 11, C.ink, 'center', 600);
     }
   }
 
-  // packets
-  let sent = 0, arrived = 0, acked = 0, lossEv = 0, inflight = 0;
-  const xdur = END * 0.035;
-  for (const [seq, sends, arr, ack] of P.pk){
-    const t0 = sends[0][0];
-    if (t0 <= T) sent++;
-    if (arr !== null && arr <= T) arrived++;
-    if (ack !== null && ack <= T) acked++;
+  // packets in flight
+  const cells = [], fwd = [], xdur = END * 0.035;
+  let acked = 0, retxN = 0, lost = 0;
+  for (const [seq, sends, arr, ak] of P.pk){
+    const t0 = sends[0][0], isRetx = sends.length > 1;
+    let state = T >= t0 ? 'fly' : 'wait';
+    if (ak !== null && ak <= T){state = 'ack'; acked++;}
     sends.forEach(([ts, dr, q], i) => {
-      const retx = i > 0;
-      if (dr){                                     // lost on the way
-        const f = dropFrac(seq, q), tdie = ts + d * f;
-        if (tdie <= T) lossEv++;
-        if (T >= ts && T < tdie){
-          const x = x1 + len * f * ((T - ts) / (tdie - ts));
-          retx ? diamond(x, yf, 4.5, col) : dot(x, yf, 4, col);
-        } else if (T >= tdie && T < tdie + xdur){
-          cross(x1 + len * f, yf, 5.5, 1 - (T - tdie) / xdur);
-        }
-      } else if (arr !== null && T >= ts && T <= arr){   // delivered flight
-        const x = x1 + len * ((T - ts) / Math.max(arr - ts, 1e-9));
-        retx ? diamond(x, yf, 4.8, col) : dot(x, yf, 4, col);
+      if (dr){
+        const k = dropFrac(seq, q), tdie = ts + d * k;
+        if (T >= tdie){ if (isTcp) retxN++; else { state = 'lost'; lost++; } }
+        if (T >= ts && T < tdie){ fwd.push([x1 + len * k * ((T - ts) / (tdie - ts)), i > 0]); }
+        else if (T >= tdie && T < tdie + xdur){ burst(x1 + len * k, yf, 1 - (T - tdie) / xdur); }
+      } else if (arr !== null && T >= ts && T <= arr){
+        fwd.push([x1 + len * ((T - ts) / Math.max(arr - ts, 1e-9)), i > 0]);
       }
     });
-    if (arr !== null && ack !== null && T > arr && T <= ack){   // ack flight, server -> client
-      const x = x2 - len * ((T - arr) / Math.max(ack - arr, 1e-9));
-      ring(x, yb, 3.4, col);
-    }
-  }
-  inflight = sent - acked - (isTcp ? lossEv * 0 : 0);
-
-  // counters
-  const cy = midY + 52;
-  const items = isTcp
-    ? [['Sent', sent], ['Arrived', arrived], ['ACKed', acked], ['Loss events (retransmitted)', lossEv]]
-    : [['Sent', sent], ['Arrived', arrived], ['Lost (gone forever)', lossEv]];
-  let cx = 16;
-  for (const [k, v] of items){
-    ctx.font = font(12.5, 400); const kw = ctx.measureText(k + ' ').width;
-    text(k, cx, cy, 12.5, C.muted); text(String(v), cx + kw, cy, 13, k.startsWith('Loss') || k.startsWith('Lost') ? C.bad : C.ink, 'left', 700);
-    ctx.font = font(13, 700); cx += kw + ctx.measureText(String(v)).width + 22;
+    if (arr !== null && ak !== null && T > arr && T <= ak){ ack(x2 - len * ((T - arr) / Math.max(ak - arr, 1e-9)), yb, col); }
+    cells.push([state, isRetx]);
   }
 
+  // a window of packets leaves back to back: keep them readable as a train, in order
+  fwd.sort((a, b) => b[0] - a[0]);
+  for (let i = 1; i < fwd.length; i++) fwd[i][0] = Math.min(fwd[i][0], fwd[i - 1][0] - 13);
+  for (const [x, rx] of fwd) if (x >= x1 - 4) pkt(x, yf, col, rx);
+
+  // stall banner (TCP): sender paused while a lost packet is recovered
+  if (isTcp && P.stalls.some(([a, b]) => T >= a && T < b))
+    pill('loss recovery — sender paused', (x1 + x2) / 2, mid - 44, C.bad, 'center');
+
+  // packet fate strip: one cell per packet
+  const sx = px + 20, sw = pw - 40, n = cells.length, gap = sw / n > 7 ? 2 : 1, cw = (sw - gap * (n - 1)) / n, sy = y0 + 150;
+  ctx.font = f(9.5, 600); ctx.letterSpacing = '1.2px'; txt(narrow() ? 'PACKETS' : 'PACKET FATE', sx, sy - 11, 9.5, C.muted, 'left', 600); ctx.letterSpacing = '0px';
+  const summary = narrow() ? (isTcp ? `${acked}/${n} · ${retxN} resent` : `${acked}/${n} · ${lost} lost`)
+    : isTcp ? `${acked}/${n} delivered  ·  ${retxN} retransmitted` : `${acked}/${n} delivered  ·  ${lost} lost`;
+  txt(summary, sx + sw, sy - 11, 11.5, C.ink, 'right', 500, MONO);
+  cells.forEach(([s, rx], i) => {
+    const x = sx + i * (cw + gap);
+    ctx.globalAlpha = s === 'wait' ? .5 : s === 'fly' ? .32 : 1;
+    ctx.fillStyle = s === 'lost' ? C.bad : s === 'wait' ? C.faint : col;
+    rr(x, sy, cw, 13, Math.min(3, cw / 2)); ctx.fill(); ctx.globalAlpha = 1;
+    if (rx && s === 'ack'){ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + cw / 2, sy + 6.5, Math.min(2, cw / 3), 0, 7); ctx.fill();}
+  });
+
+  // congestion window (TCP) / constant pace note (UDP)
+  const cy0 = y0 + 190;
   if (isTcp){
-    // stall banner
-    const stalled = P.stalls.some(([a, b]) => T >= a && T < b);
-    if (stalled) chip('sender stalled — recovering a lost packet', xc + L.bw/2 + 6, y0 + 40, C.bad);
-    // cwnd sparkline
-    const sy0 = cy + 34, sh = 46, sx0 = 16, sx1 = W - 16;
-    text('Congestion window', sx0, sy0 - 4, 11.5, C.muted);
-    ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx0, sy0 + sh); ctx.lineTo(sx1, sy0 + sh); ctx.stroke();
+    const ch = 44, cx0 = sx, cx1 = sx + sw;
+    ctx.font = f(9.5, 600); ctx.letterSpacing = '1.2px'; txt(narrow() ? 'WINDOW' : 'CONGESTION WINDOW', cx0, cy0 - 5, 9.5, C.muted, 'left', 600); ctx.letterSpacing = '0px';
     for (const [a, b] of P.stalls){ if (a > T) break;
-      ctx.fillStyle = C.bad; ctx.globalAlpha = .13;
-      const xa = sx0 + (sx1 - sx0) * a / END, xb = sx0 + (sx1 - sx0) * Math.min(b, T) / END;
-      ctx.fillRect(xa, sy0, Math.max(xb - xa, 1), sh); ctx.globalAlpha = 1; }
-    ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.beginPath();
-    let started = false, cur = 10, prev = null;
-    for (const [t, c] of P.cwnd){
-      if (t > T) break; cur = c;
-      const x = sx0 + (sx1 - sx0) * t / END, y = sy0 + sh - sh * Math.min(c / D.maxw, 1);
-      if (!started){ctx.moveTo(x, y); started = true;} else { ctx.lineTo(x, prev); ctx.lineTo(x, y); }
-      prev = y;
+      const xa = cx0 + (cx1 - cx0) * a / END, xb = cx0 + (cx1 - cx0) * Math.min(b, T) / END;
+      ctx.fillStyle = C.bad; ctx.globalAlpha = .16; ctx.fillRect(xa, cy0 + 4, Math.max(xb - xa, 1), ch); ctx.globalAlpha = 1; }
+    let cur = 10, px_ = null, py_ = null; const pts = [];
+    for (const [t, c] of P.cwnd){ if (t > T) break; cur = c; pts.push([cx0 + (cx1 - cx0) * t / END, cy0 + 4 + ch - ch * Math.min(c / D.maxw, 1)]); }
+    if (pts.length){
+      const g = ctx.createLinearGradient(0, cy0 + 4, 0, cy0 + 4 + ch); g.addColorStop(0, 'rgba(90,162,255,.30)'); g.addColorStop(1, 'rgba(90,162,255,0)');
+      ctx.beginPath(); ctx.moveTo(pts[0][0], cy0 + 4 + ch); let prev = cy0 + 4 + ch;
+      for (const [x, y] of pts){ ctx.lineTo(x, prev); ctx.lineTo(x, y); prev = y; }
+      ctx.lineTo(cx0 + (cx1 - cx0) * Math.min(T / END, 1), prev); ctx.lineTo(cx0 + (cx1 - cx0) * Math.min(T / END, 1), cy0 + 4 + ch); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+      ctx.beginPath(); ctx.strokeStyle = col; ctx.lineWidth = 2; ctx.lineJoin = 'round'; prev = null;
+      for (const [x, y] of pts){ if (prev === null) ctx.moveTo(x, y); else {ctx.lineTo(x, prev); ctx.lineTo(x, y);} prev = y; }
+      ctx.lineTo(cx0 + (cx1 - cx0) * Math.min(T / END, 1), prev); ctx.stroke();
     }
-    ctx.stroke();
-    text('cwnd ' + cur.toFixed(1) + ' / ' + D.maxw, sx1, sy0 - 4, 12, C.ink, 'right', 700);
-    const cxp = sx0 + (sx1 - sx0) * Math.min(T / END, 1);
-    ctx.strokeStyle = C.muted; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cxp, sy0); ctx.lineTo(cxp, sy0 + sh); ctx.stroke();
+    ctx.strokeStyle = C.faint; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(cx0, cy0 + 4 + ch); ctx.lineTo(cx1, cy0 + 4 + ch); ctx.stroke();
+    const cx = cx0 + (cx1 - cx0) * Math.min(T / END, 1);
+    ctx.strokeStyle = 'rgba(232,238,252,.45)'; ctx.beginPath(); ctx.moveTo(cx, cy0 + 4); ctx.lineTo(cx, cy0 + 4 + ch); ctx.stroke();
+    txt(narrow() ? `${cur.toFixed(0)} / ${D.maxw}` : `window ${cur.toFixed(1)} of ${D.maxw} packets`, cx1, cy0 - 5, 11.5, C.ink, 'right', 500, MONO);
+  } else {
+    txt(narrow() ? `Fixed pace, ${D.rate.toLocaleString()} packets/s. No recovery.`
+                 : `Sends ${D.rate.toLocaleString()} packets/s whatever happens. No window, no acknowledgment-driven pacing, no recovery.`,
+        sx, y0 + 178, 12, C.muted, 'left', 400);
   }
 }
 
 function draw(){
   ctx.clearRect(0, 0, W, H);
-  const tcpH = 236;
-  panel(D.tcp, 'TCP', C.tcp, 4, tcpH, true);
-  ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, tcpH + 10); ctx.lineTo(W, tcpH + 10); ctx.stroke();
-  panel(D.udp, 'UDP', C.udp, tcpH + 14, H - tcpH - 14, false);
-  document.getElementById('clock').textContent = 't = ' + (T * 1000).toFixed(1) + ' ms';
-  document.getElementById('scrub').value = Math.round(1000 * T / END);
+  lane(D.tcp, true, TOP, TCP_H);
+  lane(D.udp, false, TOP + TCP_H + GAP, UDP_H);
+  document.getElementById('clock').textContent = (T * 1000).toFixed(1) + ' ms';
+  const s = document.getElementById('scrub'); s.value = Math.round(1000 * T / END); s.style.setProperty('--p', (T / END * 100) + '%');
 }
 
-// ---- playback -----------------------------------------------------------
+// ---- playback ----------------------------------------------------------------------
+const PLAY = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>';
+const PAUSE = '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4.5" height="16" rx="1.2"/><rect x="13.5" y="4" width="4.5" height="16" rx="1.2"/></svg>';
+const btn = document.getElementById('play');
+const setIcon = () => btn.innerHTML = playing ? PAUSE : PLAY;
 function frame(now){
   if (last === null) last = now;
   const dt = (now - last) / 1000; last = now;
   if (playing){
     T += dt * speed * END / PLAY_SECONDS;
-    if (T >= END){ T = END; playing = false; btn.textContent = 'Replay'; }
+    if (T >= END){T = END; playing = false; setIcon();}
     draw();
   }
   requestAnimationFrame(frame);
 }
-const btn = document.getElementById('play');
-btn.onclick = () => {
-  if (T >= END){ T = 0; playing = true; btn.textContent = 'Pause'; }
-  else { playing = !playing; btn.textContent = playing ? 'Pause' : 'Play'; }
-  draw();
-};
-document.getElementById('restart').onclick = () => { T = 0; playing = true; btn.textContent = 'Pause'; draw(); };
-document.getElementById('speed').onchange = e => speed = parseFloat(e.target.value);
-document.getElementById('scrub').oninput = e => { T = END * e.target.value / 1000; playing = false; btn.textContent = 'Play'; draw(); };
-
-document.getElementById('legend').innerHTML = [
-  `<span><svg width="14" height="14"><circle cx="7" cy="7" r="4.5" fill="${C.ink2}"/></svg>data packet</span>`,
-  `<span><svg width="14" height="14"><circle cx="7" cy="7" r="4" fill="none" stroke="${C.ink2}" stroke-width="1.6"/></svg>acknowledgment (back to client)</span>`,
-  `<span><svg width="14" height="14"><path d="M7 2 12 7 7 12 2 7Z" fill="${C.ink2}"/></svg>TCP retransmission</span>`,
-  `<span><svg width="14" height="14"><path d="M2 2 12 12M12 2 2 12" stroke="${C.bad}" stroke-width="2.4" stroke-linecap="round"/></svg>packet lost</span>`,
-  `<span><svg width="14" height="14"><rect x="2" y="2" width="10" height="10" rx="3" fill="${C.tcp}"/></svg>handshake</span>`
-].join('');
-resize();
+btn.onclick = () => { if (T >= END){T = 0;} playing = !playing; setIcon(); draw(); };
+document.getElementById('restart').onclick = () => { T = 0; playing = true; setIcon(); draw(); };
+document.getElementById('scrub').oninput = e => { T = END * e.target.value / 1000; playing = false; setIcon(); draw(); };
+document.querySelectorAll('#speed button').forEach(b => b.onclick = () => {
+  speed = parseFloat(b.dataset.v); document.querySelectorAll('#speed button').forEach(x => x.classList.toggle('on', x === b));
+});
+document.getElementById('key').innerHTML = [
+  ['<rect x="1" y="4" width="12" height="6" rx="3" fill="#8693b0"/>', 'data packet'],
+  ['<circle cx="7" cy="7" r="3.5" fill="none" stroke="#8693b0" stroke-width="1.5"/>', 'acknowledgment'],
+  ['<rect x="1" y="4" width="12" height="6" rx="3" fill="#8693b0" stroke="#fff" stroke-width="1.4"/>', 'retransmission'],
+  ['<path d="M3 3l8 8M11 3l-8 8" stroke="#ff5d73" stroke-width="2.2" stroke-linecap="round"/>', 'packet lost'],
+].map(([svg, l]) => `<span><svg width="14" height="14" viewBox="0 0 14 14">${svg}</svg>${l}</span>`).join('');
+function fit(){ try { const h = document.getElementById('stage').offsetHeight + 24; window.frameElement.style.height = h + 'px'; } catch (e) {} }
+setIcon(); resize(); fit();
+if (window.ResizeObserver) new ResizeObserver(fit).observe(document.getElementById('stage'));
+if (document.fonts) document.fonts.ready.then(draw);
 requestAnimationFrame(frame);
 </script></body></html>
 """

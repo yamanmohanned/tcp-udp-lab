@@ -27,6 +27,7 @@ import statistics
 from dataclasses import asdict, dataclass, field
 
 PROTOCOLS = ("TCP", "UDP")
+SEND_COST_S = 20e-6        # time the sending loop spends per packet (back-to-back sends)
 
 
 # --------------------------------------------------------------------------- #
@@ -240,7 +241,7 @@ def simulate_tcp(cfg: SimConfig, detail: bool = True) -> Run:
             send_t += recovery                       # head-of-line stall
             drain(send_t)
             attempt += 1
-        t = send_t
+        t = send_t + SEND_COST_S                     # the sender needs a moment per packet
         arrive = out + d + noise.uniform(0, jit)
         ack = arrive + d + stack + cfg.tcp_extra_rtt_ms / 1000
         heapq.heappush(pending, (ack, seq))
@@ -301,6 +302,8 @@ def animation_payload(tcp: Run, udp: Run, n: int) -> dict:
         "off": off,
         "maxw": tcp.cfg.max_window,
         "bandwidth": tcp.cfg.bandwidth_mbps,
+        "buffer": tcp.cfg.buffer_pkts,
+        "rate": udp.cfg.udp_rate,
         "end": max(tend, uend) * 1.04,
         "tcp": {"pk": tpk, "cwnd": cw, "stalls": stalls, "end": tend},
         "udp": {"pk": upk, "end": uend},
