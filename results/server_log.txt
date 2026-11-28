@@ -1,0 +1,35 @@
+TCP listening on 0.0.0.0:5001
+UDP listening on 0.0.0.0:5002
+Server running. Press Ctrl+C to stop.
+[TCP] test 1: 2000 pkts, 125.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 2: 2000 pkts, 125.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[TCP] test 3: 2000 pkts, 125.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 4: 1967 pkts, 122.9 KB, highest seq 1999, gaps 33, out-of-order 0, duplicates 0
+[TCP] test 5: 2000 pkts, 125.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 6: 1904 pkts, 119.0 KB, highest seq 1999, gaps 96, out-of-order 0, duplicates 0
+[TCP] test 7: 2000 pkts, 125.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 8: 1817 pkts, 113.6 KB, highest seq 1999, gaps 183, out-of-order 0, duplicates 0
+[TCP] test 9: 2000 pkts, 1000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 10: 2000 pkts, 1000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[TCP] test 11: 2000 pkts, 1000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 12: 1965 pkts, 982.5 KB, highest seq 1999, gaps 35, out-of-order 0, duplicates 0
+[TCP] test 13: 2000 pkts, 1000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 14: 1895 pkts, 947.5 KB, highest seq 1999, gaps 105, out-of-order 0, duplicates 0
+[TCP] test 15: 2000 pkts, 1000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 16: 1805 pkts, 902.5 KB, highest seq 1999, gaps 195, out-of-order 0, duplicates 0
+[TCP] test 17: 2000 pkts, 2734.4 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 18: 2000 pkts, 2734.4 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[TCP] test 19: 2000 pkts, 2734.4 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 20: 1960 pkts, 2679.7 KB, highest seq 1999, gaps 40, out-of-order 0, duplicates 0
+[TCP] test 21: 2000 pkts, 2734.4 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 22: 1914 pkts, 2616.8 KB, highest seq 1999, gaps 86, out-of-order 0, duplicates 0
+[TCP] test 23: 2000 pkts, 2734.4 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 24: 1800 pkts, 2460.9 KB, highest seq 1998, gaps 199, out-of-order 0, duplicates 0
+[TCP] test 25: 2000 pkts, 8000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 26: 2000 pkts, 8000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[TCP] test 27: 2000 pkts, 8000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 28: 1960 pkts, 7840.0 KB, highest seq 1999, gaps 40, out-of-order 0, duplicates 0
+[TCP] test 29: 2000 pkts, 8000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 30: 1905 pkts, 7620.0 KB, highest seq 1999, gaps 95, out-of-order 0, duplicates 0
+[TCP] test 31: 2000 pkts, 8000.0 KB, highest seq 1999, gaps 0, out-of-order 0, duplicates 0
+[UDP] test 32: 1792 pkts, 7168.0 KB, highest seq 1999, gaps 208, out-of-order 0, duplicates 0

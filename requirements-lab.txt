@@ -1,0 +1,4 @@
+# Only needed for the original command-line tools (plotter.py, build_presentation.py)
+matplotlib>=3.7
+python-pptx>=0.6.21
+Pillow>=9.0

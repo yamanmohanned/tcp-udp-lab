@@ -1,0 +1,83 @@
+Running 32 tests (2000 messages each, +5 ms one-way delay) against 127.0.0.1
+  [ 1/32] TCP payload=  64B loss=   0% ->     2.81 Mbps, RTT   10.57 ms, lost 0.0%
+  [ 2/32] UDP payload=  64B loss=   0% ->     2.01 Mbps, RTT   10.05 ms, lost 0.0%
+  [ 3/32] TCP payload=  64B loss=   2% ->     0.39 Mbps, RTT   10.63 ms, lost 0.0%
+  [ 4/32] UDP payload=  64B loss=   2% ->     1.98 Mbps, RTT   10.07 ms, lost 1.65%
+  [ 5/32] TCP payload=  64B loss=   5% ->     0.20 Mbps, RTT   11.23 ms, lost 0.0%
+  [ 6/32] UDP payload=  64B loss=   5% ->     1.91 Mbps, RTT   10.05 ms, lost 4.8%
+  [ 7/32] TCP payload=  64B loss=  10% ->     0.13 Mbps, RTT   12.08 ms, lost 0.0%
+  [ 8/32] UDP payload=  64B loss=  10% ->     1.82 Mbps, RTT   10.06 ms, lost 9.15%
+  [ 9/32] TCP payload= 512B loss=   0% ->    22.50 Mbps, RTT   10.55 ms, lost 0.0%
+  [10/32] UDP payload= 512B loss=   0% ->    16.07 Mbps, RTT   10.05 ms, lost 0.0%
+  [11/32] TCP payload= 512B loss=   2% ->     3.25 Mbps, RTT   10.63 ms, lost 0.0%
+  [12/32] UDP payload= 512B loss=   2% ->    15.78 Mbps, RTT   10.06 ms, lost 1.75%
+  [13/32] TCP payload= 512B loss=   5% ->     1.48 Mbps, RTT   11.30 ms, lost 0.0%
+  [14/32] UDP payload= 512B loss=   5% ->    15.22 Mbps, RTT   10.06 ms, lost 5.25%
+  [15/32] TCP payload= 512B loss=  10% ->     0.97 Mbps, RTT   12.26 ms, lost 0.0%
+  [16/32] UDP payload= 512B loss=  10% ->    14.50 Mbps, RTT   10.06 ms, lost 9.75%
+  [17/32] TCP payload=1400B loss=   0% ->    61.80 Mbps, RTT   10.51 ms, lost 0.0%
+  [18/32] UDP payload=1400B loss=   0% ->    43.93 Mbps, RTT   10.08 ms, lost 0.0%
+  [19/32] TCP payload=1400B loss=   2% ->     7.83 Mbps, RTT   10.73 ms, lost 0.0%
+  [20/32] UDP payload=1400B loss=   2% ->    43.05 Mbps, RTT   10.07 ms, lost 2.0%
+  [21/32] TCP payload=1400B loss=   5% ->     4.67 Mbps, RTT   11.14 ms, lost 0.0%
+  [22/32] UDP payload=1400B loss=   5% ->    42.04 Mbps, RTT   10.05 ms, lost 4.3%
+  [23/32] TCP payload=1400B loss=  10% ->     2.65 Mbps, RTT   12.31 ms, lost 0.0%
+  [24/32] UDP payload=1400B loss=  10% ->    39.55 Mbps, RTT   10.06 ms, lost 10.0%
+  [25/32] TCP payload=4096B loss=   0% ->   184.04 Mbps, RTT   10.37 ms, lost 0.0%
+  [26/32] UDP payload=4096B loss=   0% ->   128.52 Mbps, RTT   10.05 ms, lost 0.0%
+  [27/32] TCP payload=4096B loss=   2% ->    22.88 Mbps, RTT   10.65 ms, lost 0.0%
+  [28/32] UDP payload=4096B loss=   2% ->   125.95 Mbps, RTT   10.05 ms, lost 2.0%
+  [29/32] TCP payload=4096B loss=   5% ->    12.96 Mbps, RTT   11.24 ms, lost 0.0%
+  [30/32] UDP payload=4096B loss=   5% ->   122.42 Mbps, RTT   10.05 ms, lost 4.75%
+  [31/32] TCP payload=4096B loss=  10% ->     7.59 Mbps, RTT   12.32 ms, lost 0.0%
+  [32/32] UDP payload=4096B loss=  10% ->   115.16 Mbps, RTT   10.09 ms, lost 10.4%
+
+=== Payload 64 bytes ===
+Proto | Payload | SimLoss% |     Mbps |      KB/s |   RTT ms | Jitter ms |  Loss% |  Retx |  Time s
+---------------------------------------------------------------------------------------------------
+  TCP |      64 |        0 |    2.807 |     342.6 |   10.567 |     0.007 |    0.0 |     0 |  0.3649
+  UDP |      64 |        0 |    2.008 |    245.13 |   10.048 |      0.01 |    0.0 |     0 |  0.5099
+  TCP |      64 |        2 |    0.385 |     46.97 |   10.635 |     0.656 |    0.0 |    33 |  2.6615
+  UDP |      64 |        2 |    1.975 |    241.09 |   10.067 |     0.023 |   1.65 |     0 |  0.5099
+  TCP |      64 |        5 |    0.199 |     24.24 |   11.228 |     1.911 |    0.0 |    96 |  5.1562
+  UDP |      64 |        5 |    1.912 |    233.37 |    10.05 |     0.024 |    4.8 |     0 |  0.5099
+  TCP |      64 |       10 |    0.129 |     15.75 |   12.081 |     3.385 |    0.0 |   183 |  7.9344
+  UDP |      64 |       10 |    1.824 |     222.7 |    10.06 |     0.025 |   9.15 |     0 |  0.5099
+
+=== Payload 512 bytes ===
+Proto | Payload | SimLoss% |     Mbps |      KB/s |   RTT ms | Jitter ms |  Loss% |  Retx |  Time s
+---------------------------------------------------------------------------------------------------
+  TCP |     512 |        0 |   22.496 |   2746.13 |   10.555 |      0.01 |    0.0 |     0 |  0.3641
+  UDP |     512 |        0 |   16.065 |   1961.04 |    10.05 |     0.014 |    0.0 |     0 |  0.5099
+  TCP |     512 |        2 |     3.25 |    396.73 |   10.627 |     0.694 |    0.0 |    35 |  2.5206
+  UDP |     512 |        2 |   15.783 |   1926.63 |   10.056 |     0.021 |   1.75 |     0 |    0.51
+  TCP |     512 |        5 |    1.483 |    181.07 |   11.302 |     1.991 |    0.0 |   105 |  5.5227
+  UDP |     512 |        5 |   15.221 |   1858.08 |   10.056 |     0.026 |   5.25 |     0 |  0.5099
+  TCP |     512 |       10 |    0.967 |    118.04 |   12.257 |     3.664 |    0.0 |   195 |  8.4717
+  UDP |     512 |       10 |   14.499 |    1769.9 |   10.061 |     0.027 |   9.75 |     0 |  0.5099
+
+=== Payload 1400 bytes ===
+Proto | Payload | SimLoss% |     Mbps |      KB/s |   RTT ms | Jitter ms |  Loss% |  Retx |  Time s
+---------------------------------------------------------------------------------------------------
+  TCP |    1400 |        0 |   61.796 |   7543.46 |   10.514 |     0.004 |    0.0 |     0 |  0.3625
+  UDP |    1400 |        0 |   43.926 |   5362.05 |   10.078 |     0.025 |    0.0 |     0 |  0.5099
+  TCP |    1400 |        2 |     7.83 |    955.81 |   10.731 |       0.8 |    0.0 |    40 |  2.8608
+  UDP |    1400 |        2 |   43.047 |   5254.81 |   10.073 |     0.022 |    2.0 |     0 |  0.5099
+  TCP |    1400 |        5 |    4.665 |     569.4 |   11.142 |     1.709 |    0.0 |    86 |  4.8022
+  UDP |    1400 |        5 |   42.039 |   5131.73 |   10.053 |     0.024 |    4.3 |     0 |  0.5099
+  TCP |    1400 |       10 |    2.653 |    323.85 |   12.312 |     3.599 |    0.0 |   200 |  8.4433
+  UDP |    1400 |       10 |   39.553 |   4828.19 |   10.065 |     0.026 |   10.0 |     0 |  0.5097
+
+=== Payload 4096 bytes ===
+Proto | Payload | SimLoss% |     Mbps |      KB/s |   RTT ms | Jitter ms |  Loss% |  Retx |  Time s
+---------------------------------------------------------------------------------------------------
+  TCP |    4096 |        0 |  184.045 |  22466.43 |   10.365 |     0.014 |    0.0 |     0 |  0.3561
+  UDP |    4096 |        0 |  128.518 |  15688.19 |   10.051 |     0.017 |    0.0 |     0 |  0.5099
+  TCP |    4096 |        2 |   22.884 |   2793.49 |   10.652 |     0.815 |    0.0 |    40 |  2.8638
+  UDP |    4096 |        2 |  125.951 |  15374.89 |   10.054 |     0.019 |    2.0 |     0 |  0.5099
+  TCP |    4096 |        5 |    12.96 |   1582.05 |   11.236 |     1.877 |    0.0 |    95 |  5.0567
+  UDP |    4096 |        5 |  122.417 |  14943.42 |   10.046 |     0.016 |   4.75 |     0 |  0.5099
+  TCP |    4096 |       10 |    7.595 |    927.14 |   12.319 |     3.669 |    0.0 |   208 |  8.6287
+  UDP |    4096 |       10 |  115.155 |  14057.02 |   10.092 |     0.035 |   10.4 |     0 |  0.5099
+
+Saved results/benchmark_results.csv and results/benchmark_results.json
